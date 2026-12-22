@@ -1,0 +1,7 @@
+{
+    "KPlugin": {
+        "Name": "Rex Sessions",
+        "Description": "A sidebar of Rex sessions. Click one to switch to its tab.",
+        "Version": "@RELEASE_SERVICE_VERSION@"
+    }
+}
