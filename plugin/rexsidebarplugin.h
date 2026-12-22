@@ -37,6 +37,7 @@ private:
     void syncSelection(Konsole::MainWindow *mainWindow);
     void contextMenu(Konsole::MainWindow *mainWindow, const QPoint &pos);
     void newSession(Konsole::MainWindow *mainWindow);
+    void newTab(Konsole::MainWindow *mainWindow, const QString &sessionId);
     // Runs `rex ARGS`; on success calls then() with its JSON output, on failure shows the error.
     void rex(Konsole::MainWindow *mainWindow, const QStringList &args, const std::function<void(const QJsonObject &)> &then = {});
 

@@ -2,7 +2,9 @@
 #include "rexsessions.h"
 
 #include <QDir>
+#include <QApplication>
 #include <QFont>
+#include <QPalette>
 #include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -48,6 +50,9 @@ QStandardItem *makeItem(const Row &row)
         QFont bold = item->font();
         bold.setBold(true);
         item->setFont(bold);
+    } else if (row.kind == RexSessions::NewTabItem) {
+        item->setIcon(QIcon::fromTheme(QStringLiteral("list-add")));
+        item->setForeground(QApplication::palette().color(QPalette::PlaceholderText));
     }
     return item;
 }
@@ -222,6 +227,8 @@ void RexSessions::apply(const QByteArray &json)
             }
             session.children << tab;
         }
+        // The session's last row opens a new tab in it.
+        session.children << Row{QStringLiteral("new-tab:") + sid, QStringLiteral("New Tab"), {}, NewTabItem, sid, {}, {}};
         rows << session;
     }
     sync(m_model.invisibleRootItem(), rows);

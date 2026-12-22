@@ -162,24 +162,35 @@ void RexSidebarPlugin::createWidgetsForMainWindow(Konsole::MainWindow *mainWindo
     // Only a close button: no accidental undocking from a click that drags a little.
     dock->setFeatures(QDockWidget::DockWidgetClosable);
 
+    // Own title bar: the title, then + (new session) and close on the same row.
+    auto *titleBar = new QWidget(dock);
+    auto *bar = new QHBoxLayout(titleBar);
+    bar->setContentsMargins(6, 2, 2, 2);
+    bar->setSpacing(0);
+    bar->addWidget(new QLabel(i18n("Rex Sessions"), titleBar));
+    bar->addStretch();
+    auto titleButton = [titleBar](const QString &icon, const QString &tip) {
+        auto *button = new QToolButton(titleBar);
+        button->setIcon(QIcon::fromTheme(icon));
+        button->setToolTip(tip);
+        button->setAutoRaise(true);
+        button->setFocusPolicy(Qt::NoFocus);
+        return button;
+    };
+    QToolButton *add = titleButton(QStringLiteral("list-add"), i18n("New Rex Session"));
+    QToolButton *close = titleButton(QStringLiteral("window-close"), i18n("Hide (Ctrl+Shift+F3)"));
+    bar->addWidget(add);
+    bar->addWidget(close);
+    dock->setTitleBarWidget(titleBar);
+    connect(add, &QToolButton::clicked, this, [this, mainWindow] {
+        newSession(mainWindow);
+    });
+    connect(close, &QToolButton::clicked, dock, &QDockWidget::hide);
+
     auto *body = new QWidget(dock);
     auto *layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-
-    auto *bar = new QHBoxLayout;
-    bar->setContentsMargins(4, 2, 4, 2);
-    bar->addStretch();
-    auto *add = new QToolButton(body);
-    add->setIcon(QIcon::fromTheme(QStringLiteral("list-add")));
-    add->setToolTip(i18n("New Rex Session"));
-    add->setAutoRaise(true);
-    add->setFocusPolicy(Qt::NoFocus);
-    bar->addWidget(add);
-    layout->addLayout(bar);
-    connect(add, &QToolButton::clicked, this, [this, mainWindow] {
-        newSession(mainWindow);
-    });
 
     auto *tree = new QTreeView(body);
     tree->setModel(d->sessions.model());
@@ -227,6 +238,10 @@ void RexSidebarPlugin::createWidgetsForMainWindow(Konsole::MainWindow *mainWindo
     connect(tree, &QTreeView::clicked, this, [this, mainWindow](const QModelIndex &idx) {
         const QString sid = idx.data(RexSessions::SessionIdRole).toString();
         const int kind = idx.data(RexSessions::KindRole).toInt();
+        if (kind == RexSessions::NewTabItem) {
+            newTab(mainWindow, sid);
+            return;
+        }
         const QString wid = kind == RexSessions::SessionItem ? QString() : idx.data(RexSessions::WindowIdRole).toString();
         const QString bid = kind == RexSessions::PaneItem ? idx.data(RexSessions::IdRole).toString() : QString();
         show(mainWindow, sid, wid, bid);
@@ -452,6 +467,14 @@ void RexSidebarPlugin::newSession(Konsole::MainWindow *mainWindow)
     });
 }
 
+void RexSidebarPlugin::newTab(Konsole::MainWindow *mainWindow, const QString &sessionId)
+{
+    rex(mainWindow, {QStringLiteral("window"), QStringLiteral("new"), QStringLiteral("-s"), sessionId, QStringLiteral("--json")},
+        [this, mainWindow, sessionId](const QJsonObject &out) {
+            show(mainWindow, sessionId, out.value(QStringLiteral("window_id")).toString(), {});
+        });
+}
+
 void RexSidebarPlugin::contextMenu(Konsole::MainWindow *mainWindow, const QPoint &pos)
 {
     QTreeView *tree = d->tree.value(mainWindow);
@@ -470,10 +493,7 @@ void RexSidebarPlugin::contextMenu(Konsole::MainWindow *mainWindow, const QPoint
         return QMessageBox::question(mainWindow, title, text, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes;
     };
     auto newTab = [this, mainWindow, sid] {
-        rex(mainWindow, {QStringLiteral("window"), QStringLiteral("new"), QStringLiteral("-s"), sid, QStringLiteral("--json")},
-            [this, mainWindow, sid](const QJsonObject &out) {
-                show(mainWindow, sid, out.value(QStringLiteral("window_id")).toString(), {});
-            });
+        this->newTab(mainWindow, sid);
     };
     // Split a tab's focused pane, or the given pane; the new pane opens in your tab.
     auto split = [this, mainWindow, sid, wid](const QString &block, const QString &direction) {
@@ -487,6 +507,9 @@ void RexSidebarPlugin::contextMenu(Konsole::MainWindow *mainWindow, const QPoint
         });
     };
 
+    if (kind == RexSessions::NewTabItem) {
+        return; // a click does it
+    }
     if (!idx.isValid()) {
         menu.addAction(QIcon::fromTheme(QStringLiteral("list-add")), i18n("New Session…"), this, [this, mainWindow] {
             newSession(mainWindow);

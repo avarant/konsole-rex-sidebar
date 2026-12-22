@@ -14,7 +14,7 @@ class RexSessions : public QObject
 {
     Q_OBJECT
 public:
-    enum Kind { SessionItem = 1, TabItem, PaneItem };
+    enum Kind { SessionItem = 1, TabItem, PaneItem, NewTabItem };
     enum Roles { IdRole = Qt::UserRole + 1, KindRole, SessionIdRole, WindowIdRole, NameRole };
 
     explicit RexSessions(QObject *parent = nullptr);
