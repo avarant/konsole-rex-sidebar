@@ -19,8 +19,8 @@ socket. A new Konsole tab opens only if no `rex-attach` is running.
 ## Requirements
 
 - [Rex](https://superlogical.com) with a local server.
-- [`rex-attach`](https://github.com/avarant/rex-attach) with the control socket and `--tree`
-  (branch `sidebar-control` for now), on your `PATH` or in `~/.local/bin`.
+- [`rex-attach`](https://github.com/avarant/rex-attach) 0.3.0 or later, on your `PATH` or in
+  `~/.local/bin`.
 - Arch Linux: `build.sh` uses `pacman` and Arch's PKGBUILD to find and verify the Konsole source.
 
 Tested on Arch with KDE Plasma 6 (Wayland), Konsole 26.08 and Rex 1.1 preview. This is a
