@@ -8,16 +8,23 @@ Clicking a session, tab or pane makes `rex-attach` show it **in place**: the `re
 in the current Konsole tab (or, failing that, any tab in the window) switches over its control
 socket. A new Konsole tab opens only if no `rex-attach` is running.
 
-- **Create and manage:** the **+** button makes a new session, started in the current tab's folder.
-  Right-click a session for New Tab, Rename and Kill. Right-click a tab for New Tab, Split Right,
+- **Create and manage:** the **+** in the sidebar's title bar makes a new session, started in the
+  current tab's folder. Each session ends with a **New Tab** row. Right-click a session for New Tab, Rename and Kill. Right-click a tab for New Tab, Split Right,
   Split Down, Rename and Close. Right-click a pane for Split Right/Down and Close. Kill and Close
   ask first. Whatever you create opens in your tab.
 - **Toggle the sidebar:** Plugins → Show Rex Sessions, or Ctrl+Shift+F3.
 - **Previous / next Rex session:** Ctrl+Alt+Up / Ctrl+Alt+Down. Change these under Settings → Configure Keyboard Shortcuts.
 - The highlighted row is what the current tab's `rex-attach` is showing.
 
-This needs `rex-attach` with the control socket and `--tree` (github.com/avarant/rex-attach,
-branch `sidebar-control` for now).
+## Requirements
+
+- [Rex](https://superlogical.com) with a local server.
+- [`rex-attach`](https://github.com/avarant/rex-attach) with the control socket and `--tree`
+  (branch `sidebar-control` for now), on your `PATH` or in `~/.local/bin`.
+- Arch Linux: `build.sh` uses `pacman` and Arch's PKGBUILD to find and verify the Konsole source.
+
+Tested on Arch with KDE Plasma 6 (Wayland), Konsole 26.08 and Rex 1.1 preview. This is a
+personal tool shared as is, not a supported project.
 
 ## Build and install
 
