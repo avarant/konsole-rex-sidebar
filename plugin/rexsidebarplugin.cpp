@@ -19,7 +19,9 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
+#include <QApplication>
 #include <QJsonArray>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QMessageBox>
 #include <QProcess>
@@ -52,6 +54,9 @@ struct RexSidebarPluginPrivate {
         QDeadlineTimer until;
     };
     QMap<Konsole::MainWindow *, Pending> pending;
+    // Keys that act on Rex only while the current tab runs rex-attach; elsewhere Konsole keeps them.
+    QMap<Konsole::MainWindow *, QList<QPointer<QAction>>> rexKeys;
+    bool filtering = false;
 };
 
 namespace
@@ -255,6 +260,7 @@ void RexSidebarPlugin::createWidgetsForMainWindow(Konsole::MainWindow *mainWindo
         d->status.remove(mainWindow);
         d->current.remove(mainWindow);
         d->pending.remove(mainWindow);
+        d->rexKeys.remove(mainWindow);
     });
 
     // Keyboard: previous/next Rex session, in sidebar order.
@@ -270,6 +276,42 @@ void RexSidebarPlugin::createWidgetsForMainWindow(Konsole::MainWindow *mainWindo
     connect(next, &QAction::triggered, this, [this, mainWindow] {
         step(mainWindow, +1);
     });
+
+    // In a tab running rex-attach these act on Rex instead of Konsole. They never fire on their
+    // own (WidgetShortcut on the main window, which never has focus): eventFilter() matches the
+    // keys, so other tabs keep Konsole's meaning for them. Rebindable like any Konsole shortcut.
+    auto rexKey = [this, mainWindow](const QString &name, const QString &text, const QString &icon, QList<QKeySequence> keys,
+                                     std::function<void()> run) {
+        auto *action = new QAction(QIcon::fromTheme(icon), text, mainWindow);
+        action->setShortcutContext(Qt::WidgetShortcut);
+        mainWindow->actionCollection()->addAction(name, action);
+        mainWindow->actionCollection()->setDefaultShortcuts(action, keys);
+        connect(action, &QAction::triggered, this, run);
+        d->rexKeys[mainWindow] << action;
+    };
+    rexKey(QStringLiteral("rex-new-tab"), i18n("New Rex Tab (in Rex tabs)"), QStringLiteral("tab-new"), {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T)},
+           [this, mainWindow] {
+               const QString sid = shownBy(attachSocket(currentSession(mainWindow))).value(QStringLiteral("session_id")).toString();
+               if (!sid.isEmpty()) {
+                   newTab(mainWindow, sid);
+               }
+           });
+    rexKey(QStringLiteral("rex-new-session"), i18n("New Rex Session (in Rex tabs)"), QStringLiteral("list-add"),
+           {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N)}, [this, mainWindow] {
+               newSession(mainWindow);
+           });
+    rexKey(QStringLiteral("rex-next-tab"), i18n("Next Rex Tab (in Rex tabs)"), QStringLiteral("go-next"), {QKeySequence(Qt::CTRL | Qt::Key_Tab)},
+           [this, mainWindow] {
+               stepTab(mainWindow, +1);
+           });
+    rexKey(QStringLiteral("rex-previous-tab"), i18n("Previous Rex Tab (in Rex tabs)"), QStringLiteral("go-previous"),
+           {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab)}, [this, mainWindow] {
+               stepTab(mainWindow, -1);
+           });
+    if (!d->filtering) {
+        qApp->installEventFilter(this);
+        d->filtering = true;
+    }
 
     syncSelection(mainWindow);
 }
@@ -583,6 +625,75 @@ void RexSidebarPlugin::step(Konsole::MainWindow *mainWindow, int delta)
     }
     const int to = at == -1 ? (delta > 0 ? 0 : rows - 1) : (at + delta + rows) % rows;
     show(mainWindow, model->item(to)->data(RexSessions::IdRole).toString(), {}, {});
+}
+
+void RexSidebarPlugin::stepTab(Konsole::MainWindow *mainWindow, int delta)
+{
+    const QJsonObject shown = shownBy(attachSocket(currentSession(mainWindow)));
+    const QModelIndex session = find(d->sessions.model(), {}, shown.value(QStringLiteral("session_id")).toString());
+    if (!session.isValid()) {
+        return;
+    }
+    QStringList tabs;
+    for (int r = 0; r < d->sessions.model()->rowCount(session); ++r) {
+        const QModelIndex idx = d->sessions.model()->index(r, 0, session);
+        if (idx.data(RexSessions::KindRole).toInt() == RexSessions::TabItem) {
+            tabs << idx.data(RexSessions::IdRole).toString();
+        }
+    }
+    if (tabs.size() < 2) {
+        return;
+    }
+    // Step from the tab asked for last if that switch is still under way, so quick presses add up.
+    QString from = shown.value(QStringLiteral("window_id")).toString();
+    auto pending = d->pending.constFind(mainWindow);
+    if (pending != d->pending.constEnd() && !pending->until.hasExpired() && tabs.contains(pending->id)) {
+        from = pending->id;
+    }
+    const int at = tabs.indexOf(from);
+    const int n = tabs.size();
+    const int to = at == -1 ? 0 : (at + delta + n) % n;
+    show(mainWindow, shown.value(QStringLiteral("session_id")).toString(), tabs.at(to), {});
+}
+
+bool RexSidebarPlugin::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() != QEvent::ShortcutOverride && event->type() != QEvent::KeyPress) {
+        return false;
+    }
+    if (!qobject_cast<Konsole::TerminalDisplay *>(watched)) {
+        return false;
+    }
+    auto *mainWindow = qobject_cast<Konsole::MainWindow *>(static_cast<QWidget *>(watched)->window());
+    const auto actions = d->rexKeys.value(mainWindow);
+    if (actions.isEmpty()) {
+        return false;
+    }
+    auto *key = static_cast<QKeyEvent *>(event);
+    int code = key->key();
+    Qt::KeyboardModifiers mods = key->modifiers() & ~Qt::KeypadModifier;
+    if (code == Qt::Key_Backtab) { // Qt reports Shift+Tab as Backtab
+        code = Qt::Key_Tab;
+        mods |= Qt::ShiftModifier;
+    }
+    const QKeySequence pressed(QKeyCombination(mods, Qt::Key(code)));
+    QAction *match = nullptr;
+    for (const QPointer<QAction> &action : actions) {
+        if (action && action->shortcuts().contains(pressed)) {
+            match = action;
+            break;
+        }
+    }
+    // Only in a tab running rex-attach; elsewhere the key does what Konsole binds it to.
+    if (!match || attachSocket(currentSession(mainWindow)).isEmpty()) {
+        return false;
+    }
+    if (event->type() == QEvent::ShortcutOverride) {
+        event->accept(); // deliver it as a key press to the terminal, where we take it, not to Konsole's shortcut
+        return true;
+    }
+    match->trigger();
+    return true;
 }
 
 #include "moc_rexsidebarplugin.cpp"

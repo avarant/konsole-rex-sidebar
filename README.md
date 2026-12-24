@@ -12,6 +12,10 @@ socket. A new Konsole tab opens only if no `rex-attach` is running.
   current tab's folder. Each session ends with a **New Tab** row. Right-click a session for New Tab, Rename and Kill. Right-click a tab for New Tab, Split Right,
   Split Down, Rename and Close. Right-click a pane for Split Right/Down and Close. Kill and Close
   ask first. Whatever you create opens in your tab.
+- **Rex keys in Rex tabs:** while the current Konsole tab runs `rex-attach`, Ctrl+Shift+T makes a
+  Rex tab, Ctrl+Shift+N a Rex session, and Ctrl+Tab / Ctrl+Shift+Tab step through the session's
+  Rex tabs. In every other tab these keys keep Konsole's meaning. Rebind them under Settings →
+  Configure Keyboard Shortcuts (the actions end in "(in Rex tabs)").
 - **Toggle the sidebar:** Plugins → Show Rex Sessions, or Ctrl+Shift+F3.
 - **Previous / next Rex session:** Ctrl+Alt+Up / Ctrl+Alt+Down. Change these under Settings → Configure Keyboard Shortcuts.
 - The highlighted row is what the current tab's `rex-attach` is showing.

@@ -31,9 +31,14 @@ public:
     void activeViewChanged(Konsole::SessionController *controller, Konsole::MainWindow *mainWindow) override;
     QList<QAction *> menuBarActions(Konsole::MainWindow *mainWindow) const override;
 
+protected:
+    // Takes the Rex keys (Ctrl+Shift+T and so on) before Konsole does, in tabs running rex-attach.
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     void show(Konsole::MainWindow *mainWindow, const QString &sessionId, const QString &windowId, const QString &blockId);
     void step(Konsole::MainWindow *mainWindow, int delta);
+    void stepTab(Konsole::MainWindow *mainWindow, int delta);
     void syncSelection(Konsole::MainWindow *mainWindow);
     void contextMenu(Konsole::MainWindow *mainWindow, const QPoint &pos);
     void newSession(Konsole::MainWindow *mainWindow);
